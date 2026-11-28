@@ -345,7 +345,11 @@ def get_invoice_items(invoice_id):
         user_id = autorization.get_user_by_token(
             request.headers.get("Authorization")
             )
-        if user_id is None or not existing_invoice.user_id == user_id:
+        if user_id is None:
+            return Response("Unauthorized", status=403)
+        if existing_invoice is None:
+            return Response("Invoice not found", status=404)
+        if existing_invoice.user_id != user_id:
             return Response("Unauthorized", status=403)
     result = db_manager.get_invoice_detail(invoice_id)
     if result is not None and len(result) > 0:
