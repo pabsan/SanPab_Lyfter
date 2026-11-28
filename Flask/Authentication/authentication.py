@@ -1,4 +1,5 @@
 from db import DBManager
+from InvoiceDetailRepository import ResourceNotFoundError
 from JWT_Manager import JWTManager
 from flask import Flask, request, Response, jsonify
 from autorization import Autorization
@@ -66,10 +67,11 @@ def post_product():
         or data.get('entry_date') == None or data.get('quantity') == None):
         return Response("Missing required fields", status=400)
     else:
-        user_type = autorization.get_user_type(
-            request.headers.get("Authorization")
-            )
-
+        token = request.headers.get("Authorization")
+        user_id = autorization.get_user_by_token(token)
+        if user_id is None:
+            return Response("Unauthorized", status=401)
+        user_type = autorization.get_user_type(token)
         if user_type == "admin":
             result = db_manager.insert_product(data.get('name'),
                                       data.get('price'),
@@ -79,7 +81,7 @@ def post_product():
             product_id = result.id
             return jsonify(id=product_id)
         else:
-            return Response("Unauthorized", status=401)
+            return Response("User must be an admin", status=403)
 
 
 @app.route("/product/<int:product_id>",methods=["PUT"])
@@ -104,9 +106,11 @@ def update_product(product_id):
 
 @app.route("/product/<int:product_id>",methods=["DELETE"])
 def delete_product(product_id):
-    user_type = autorization.get_user_type(
-        request.headers.get("Authorization")
-    )
+    token = request.headers.get("Authorization")
+    user_id = autorization.get_user_by_token(token)
+    if user_id is None:
+        return Response("Unauthorized", status=401)
+    user_type = autorization.get_user_type(token)
     if user_type == "admin":
         result = db_manager.delete_product(product_id)
         if result:
@@ -216,17 +220,23 @@ def post_invoice_detail(invoice_id):
     if items is None:
         return Response("Missing required data", status=400)
     else:
-        user_type = autorization.get_user_type(
-            request.headers.get("Authorization")
-        )
+        token = request.headers.get("Authorization")
+        user_id = autorization.get_user_by_token(token)
+        if user_id is None:
+            return Response("Unauthorized", status=401)
+        user_type = autorization.get_user_type(token)
         existing_invoice = db_manager.get_invoice_by_id(invoice_id)
         if user_type != "admin":
-            user_id = autorization.get_user_by_token(
-                request.headers.get("Authorization")
-            )
-            if user_id is None or not existing_invoice.user_id == user_id:
-                return Response("Unauthorized", status=403)
-        result = db_manager.insert_invoice_detail(invoice_id,items)
+            if existing_invoice is None:
+                return Response("Invoice not found", status=404)
+            if existing_invoice.user_id != user_id:
+                return Response("Forbidden", status=403)
+        try:
+            result = db_manager.insert_invoice_detail(invoice_id,items)
+        except ResourceNotFoundError as error:
+            return Response(str(error), status=404)
+        except ValueError as error:
+            return Response(str(error), status=400)
         if result is not None and not isinstance(result, str):
             return jsonify(result)
         elif isinstance(result, str):
@@ -255,7 +265,12 @@ def replace_items(invoice_id: int):
                 )
             if user_id is None or not existing_invoice.user_id == user_id:
                 return Response("Unauthorized", status=403)
-        result = db_manager.replace_invoice_detail(invoice_id,items)
+        try:
+            result = db_manager.replace_invoice_detail(invoice_id,items)
+        except ResourceNotFoundError as error:
+            return Response(str(error), status=404)
+        except ValueError as error:
+            return Response(str(error), status=400)
         if result is not None and not isinstance(result, str):
             return jsonify(result)
         elif isinstance(result, str):
@@ -289,7 +304,12 @@ def update_invoice_item(invoice_id: int, item_id: int):
         if (product_id is None or product_id == '') and (quantity is None or quantity == ''):
             return Response("Missing required data", status=400)
         else:
-            result = db_manager.update_invoice_detail(invoice_id, item_id, **data)
+            try:
+                result = db_manager.update_invoice_detail(invoice_id, item_id, **data)
+            except ResourceNotFoundError as error:
+                return Response(str(error), status=404)
+            except ValueError as error:
+                return Response(str(error), status=400)
             if result is not None and not isinstance(result, str):
                 return jsonify(result)
             elif isinstance(result, str):
@@ -300,9 +320,11 @@ def update_invoice_item(invoice_id: int, item_id: int):
         
 @app.route("/invoice/<int:invoice_id>",methods=["DELETE"])
 def delete_invoice(invoice_id):
-    user_type = autorization.get_user_type(
-        request.headers.get("Authorization")
-        )
+    token = request.headers.get("Authorization")
+    user_id = autorization.get_user_by_token(token)
+    if user_id is None:
+        return Response("Unauthorized", status=401)
+    user_type = autorization.get_user_type(token)
     if user_type == "admin":
         result = db_manager.delete_invoice(invoice_id)
         if result == True:
@@ -310,7 +332,7 @@ def delete_invoice(invoice_id):
         else:
             return Response("Invoice not found", status=404)
     else:
-        return Response("No authorized",status=401)
+        return Response("User must be an admin", status=403)
 
 
 @app.route("/invoice/<int:invoice_id>/items",methods=["GET"])
