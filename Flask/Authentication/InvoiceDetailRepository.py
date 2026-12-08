@@ -236,7 +236,7 @@ class InvoiceDetailRepository:
             )
             result = session.scalars(statement).all()
             if not result:
-                raise ValueError(f"No items found for invoice {invoice_id}")
+                raise ResourceNotFoundError(f"No items found for invoice {invoice_id}")
             list_of_items = [{
                 "invoice_id": item.invoice_id,
                 "product_id": item.product_id,

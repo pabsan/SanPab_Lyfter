@@ -125,9 +125,10 @@ def get_products():
     data = None
     if request.is_json:
         data = request.get_json()
-    user_type = autorization.get_user_type(
-        request.headers.get("Authorization")
-    )
+    token = request.headers.get("Authorization")
+    if token is None:
+        return Response("Unauthorized", status=401)
+    user_type = autorization.get_user_type(token)
     if user_type == "admin":
         if data is not None and len(data) > 0:
             result = db_manager.get_all_products(**data)
@@ -258,7 +259,10 @@ def replace_items(invoice_id: int):
         user_type = autorization.get_user_type(
                     request.headers.get("Authorization")
                 )
-        existing_invoice = db_manager.get_invoice_by_id(invoice_id)
+        try:
+            existing_invoice = db_manager.get_invoice_by_id(invoice_id)
+        except ResourceNotFoundError as error:
+            return Response(str(error), status=404)
         if user_type != "admin":
             user_id = autorization.get_user_by_token(
                 request.headers.get("Authorization")
@@ -337,21 +341,23 @@ def delete_invoice(invoice_id):
 
 @app.route("/invoice/<int:invoice_id>/items",methods=["GET"])
 def get_invoice_items(invoice_id):
-    user_type = autorization.get_user_type(
-        request.headers.get("Authorization")
-        )
+    token = request.headers.get("Authorization")
+    if token is None:
+        return Response("Unauthorized", status=401)
+    user_type = autorization.get_user_type(token)
     existing_invoice = db_manager.get_invoice_by_id(invoice_id)
     if user_type != "admin":
-        user_id = autorization.get_user_by_token(
-            request.headers.get("Authorization")
-            )
+        user_id = autorization.get_user_by_token(token)
         if user_id is None:
             return Response("Unauthorized", status=403)
         if existing_invoice is None:
             return Response("Invoice not found", status=404)
         if existing_invoice.user_id != user_id:
             return Response("Unauthorized", status=403)
-    result = db_manager.get_invoice_detail(invoice_id)
+    try:
+        result = db_manager.get_invoice_detail(invoice_id)
+    except ResourceNotFoundError as error:
+        return Response(str(error), status=404)
     if result is not None and len(result) > 0:
         return jsonify(result)
     else:
