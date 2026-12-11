@@ -259,10 +259,14 @@ def replace_items(invoice_id: int):
         user_type = autorization.get_user_type(
                     request.headers.get("Authorization")
                 )
+        if user_type is None:
+            return Response("Unauthorized", status=401)
         try:
             existing_invoice = db_manager.get_invoice_by_id(invoice_id)
         except ResourceNotFoundError as error:
             return Response(str(error), status=404)
+        if existing_invoice is None:
+            return Response("Invoice not found", status=404)
         if user_type != "admin":
             user_id = autorization.get_user_by_token(
                 request.headers.get("Authorization")
@@ -295,6 +299,8 @@ def update_invoice_item(invoice_id: int, item_id: int):
 
     if (invoice_id is not None and invoice_id != '') and (item_id is not None and item_id != ''):
         existing_invoice = db_manager.get_invoice_by_id(invoice_id)
+        if existing_invoice is None:
+            return Response("Invoice not found", status=404)
         if user_type != "admin":
             user_id = autorization.get_user_by_token(
                 request.headers.get("Authorization")
@@ -343,17 +349,17 @@ def delete_invoice(invoice_id):
 def get_invoice_items(invoice_id):
     token = request.headers.get("Authorization")
     if token is None:
-        return Response("Unauthorized", status=401)
+        return Response("Forbidden", status=403)
     user_type = autorization.get_user_type(token)
     existing_invoice = db_manager.get_invoice_by_id(invoice_id)
     if user_type != "admin":
         user_id = autorization.get_user_by_token(token)
         if user_id is None:
-            return Response("Unauthorized", status=403)
+            return Response("Unauthorized", status=401)
         if existing_invoice is None:
             return Response("Invoice not found", status=404)
         if existing_invoice.user_id != user_id:
-            return Response("Unauthorized", status=403)
+            return Response("Forbidden", status=403)
     try:
         result = db_manager.get_invoice_detail(invoice_id)
     except ResourceNotFoundError as error:

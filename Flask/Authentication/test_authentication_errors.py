@@ -77,6 +77,15 @@ def test_missing_or_invalid_authentication_returns_401(api, method, path, kwargs
     assert response.status_code == 401
 
 
+@pytest.mark.parametrize(("method", "path"), [("get", "/product"), ("get", "/invoice/1/items")])
+def test_invalid_token_returns_401_for_protected_gets(api, method, path):
+    client, _, _ = api
+
+    response = getattr(client, method)(path, headers={"Authorization": "invalid-token"})
+
+    assert response.status_code == 401
+
+
 @pytest.mark.parametrize(
     ("method", "path", "kwargs", "user_type", "user_id"),
     [
@@ -252,8 +261,31 @@ def test_missing_invoice_returns_404_when_adding_items(api):
     assert response.status_code == 404
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "kwargs"),
+    [
+        ("put", "/invoice/1/items", {"json": {"items": [{"product_id": 1, "quantity": 1}]}}),
+        ("patch", "/invoice/1/items/1", {"json": {"quantity": 1}}),
+    ],
+)
+def test_missing_invoice_returns_404_when_replacing_or_updating_items(api, method, path, kwargs):
+    client, database, authorization = api
+    authorization.get_user_by_token.return_value = 1
+    authorization.get_user_type.return_value = "user"
+    database.get_invoice_by_id.return_value = None
+
+    response = getattr(client, method)(
+        path,
+        headers={"Authorization": "token"},
+        **kwargs,
+    )
+
+    assert response.status_code == 404
+
+
 def test_missing_invoice_detail_returns_404(api):
     client, database, authorization = api
+    authorization.get_user_by_token.return_value = 1
     authorization.get_user_type.return_value = "admin"
     database.get_invoice_by_id.return_value = Mock()
     database.get_invoice_detail.side_effect = authentication.ResourceNotFoundError("No items found")

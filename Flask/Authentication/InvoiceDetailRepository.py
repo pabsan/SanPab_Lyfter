@@ -235,7 +235,7 @@ class InvoiceDetailRepository:
                 .where(InvoiceItem.invoice_id == invoice_id)
             )
             result = session.scalars(statement).all()
-            if not result:
+            if not result or len(result) == 0 or result is None:
                 raise ResourceNotFoundError(f"No items found for invoice {invoice_id}")
             list_of_items = [{
                 "invoice_id": item.invoice_id,
