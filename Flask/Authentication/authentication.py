@@ -141,8 +141,10 @@ def get_products():
             "entry_date": product.entry_date,
             "quantity": product.quantity
         } for product in result])
-    else:
+    elif user_type == "user":
         return Response("User must be an admin", status=403)
+    else:
+        return Response("Unauthorized", status=401)
 
 @app.route("/invoice",methods=["POST"])
 def post_invoice():
@@ -349,7 +351,7 @@ def delete_invoice(invoice_id):
 def get_invoice_items(invoice_id):
     token = request.headers.get("Authorization")
     if token is None:
-        return Response("Forbidden", status=403)
+        return Response("Unauthorized", status=401)
     user_type = autorization.get_user_type(token)
     existing_invoice = db_manager.get_invoice_by_id(invoice_id)
     if user_type != "admin":
